@@ -3,6 +3,7 @@ channels:
   - conda-forge
 dependencies:
   - python=3.11.10
+  - aiofiles
   - pathlib
   - pandas
   - litellm
@@ -16,6 +17,6 @@ dependencies:
   - fastapi
   - uvicorn
   - pip:
-    - unstructured[pdf]
+    - unstructured[local-inference]
     # is required for OpenCV to work properly, needed for unstructured[PDF] parsing
     - opencv-python-headless
