@@ -6,7 +6,6 @@ from dotenv import load_dotenv
 
 
 from pydantic import BaseModel
-from unstructured.partition.pdf import partition_pdf
 import requests
 import base64
 from io import BytesIO
@@ -17,6 +16,7 @@ from loguru import logger
 from litellm import acompletion
 from litellm.exceptions import APIError
 
+from tip_generator.pdf_parser_class import PDFParser
 from api.custom_exceptions import DOIExtractionError, PDFDownloadError, PDFFetchForbiddenError, PDFParseError, SemanticScholarError, OpenAIError, InvalidPDFError
 from tip_generator.generate import async_generate_recommendations
 
@@ -188,11 +188,10 @@ class Paper(BaseModel):
         """
         logger.info("Extracting text from PDF...")
         try:
-            elements = await run_in_threadpool(lambda: partition_pdf(file=pdf_buffer))
+            text = await run_in_threadpool(lambda: PDFParser.from_pdf(
+                pdf_stream=pdf_buffer.read()).text)
         except Exception as e:
             raise PDFParseError(f"Failed to parse PDF: {e}")
-        # Access the text content
-        text = "\n".join([str(el) for el in elements])
         logger.info("PDF Object initialized.")
         return cls(doi = await cls.async_get_doi(text), content=text)
 
@@ -208,12 +207,10 @@ class Paper(BaseModel):
         pdf_stream = BytesIO(pdf_bytes)
         # Extract text from the PDF
         try:
-            elements = partition_pdf(file=pdf_stream)
+            text = PDFParser.from_pdf(pdf_stream=pdf_bytes).text
         except Exception as e:
             logger.error(f"Error parsing PDF: {e}")
             return None
-        # Access the text content
-        text = "\n".join([str(el) for el in elements])
         return cls(cls.get_doi(text), text)
 
     @staticmethod
