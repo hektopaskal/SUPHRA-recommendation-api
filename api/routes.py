@@ -74,3 +74,13 @@ async def recommend(request: PDFEncodedBase64):
 
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Error processing PDF: {str(e)}")
+    
+@router.post("/cluster/copmute")
+async def compute_clusters():
+    try:
+        #await run_in_threadpool(index_current_database)
+        pass  # Placeholder for actual clustering logic
+    except Exception as e:
+        logger.error(f"Error computing clusters: {e}")
+        raise HTTPException(status_code=500, detail=f"Error computing clusters: {str(e)}")
+    return {"message": "Clustering completed successfully."}    
