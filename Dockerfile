@@ -1,4 +1,4 @@
-FROM mambaorg/micromamba:1.4.9
+FROM mambaorg/micromamba:1.5.8-jammy
 
 # Set working directory
 WORKDIR /app
@@ -11,7 +11,11 @@ RUN micromamba install -y -n base --file /tmp/environment.yaml && \
 
 USER root
 
-RUN apt-get update && apt-get install ffmpeg libsm6 libxext6 -y
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      tesseract-ocr poppler-utils \
+   && rm -rf /var/lib/apt/lists/*
+
+#RUN apt-get update && apt-get install ffmpeg libsm6 libxext6 -y
 # libgl1 is required for OpenCV to work properly, needed for unstructured[PDF] parsing
 # RUN apt-get update && apt-get install -y libgl1
 # Add HOST setting to activation script
