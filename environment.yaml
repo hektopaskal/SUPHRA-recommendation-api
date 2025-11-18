@@ -16,7 +16,8 @@ dependencies:
   - requests
   - fastapi
   - uvicorn
+  - pillow
+  - pytesseract      
+  - tesseract
   - pip:
-    - unstructured[local-inference]
-    # is required for OpenCV to work properly, needed for unstructured[PDF] parsing
-    - opencv-python-headless
+    - pymupdf
