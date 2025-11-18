@@ -1,11 +1,10 @@
 from pydantic import BaseModel
 from typing import List, Optional
+from fastapi import UploadFile, File, Form
 
-class PDFEncodedBase64(BaseModel):
-    file_base64: str
-
-class PDFURL(BaseModel):
+class UrlRequest(BaseModel):
     url: str
+    
 
 class RecommendationSchema(BaseModel):
     id: Optional[int] = None

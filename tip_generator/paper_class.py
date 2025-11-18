@@ -125,12 +125,50 @@ class Paper(BaseModel):
 
     def __repr__(self):
         return f"<Paper: DOI: {self.doi}, Content: {self.content[:50]}...>"
+    
 
-    @classmethod
-    async def async_build_from_url(cls, url: str) -> Optional["Paper"]:
+    async def build_paper(self) -> Optional["Paper"]:
         """
         Combining methods for better workflow.
         """
+        if self is None:
+            logger.error("Failed to initialize Paper from URL.")
+            return None
+        if not await self.async_add_meta_data():
+            logger.error("Failed to add metadata to Paper.")
+            return None
+        if not await self.async_generate_recommendations():
+            logger.error("Failed to generate recommendations for Paper.")
+            return None
+        logger.info(
+            "Paper object successfully created with metadata and recommendations.")
+        return self
+    """
+    @classmethod
+    async def async_build_from_pdf(cls, pdf_stream: bytes) -> Optional["Paper"]:
+        
+        Combining methods for better workflow.
+        
+        p = await cls.async_init_from_pdf(pdf_stream)
+        if p is None:
+            logger.error("Failed to initialize Paper from URL.")
+            return None
+        if not await p.async_add_meta_data():
+            logger.error("Failed to add metadata to Paper.")
+            return None
+        if not await p.async_generate_recommendations():
+            logger.error("Failed to generate recommendations for Paper.")
+            return None
+        logger.info(
+            "Paper object successfully created with metadata and recommendations.")
+        return p 
+
+
+        @classmethod
+    async def async_build_from_url(cls, url: str) -> Optional["Paper"]:
+        
+        Combining methods for better workflow.
+        
         p = await cls.async_init_from_url(url)
         if p is None:
             logger.error("Failed to initialize Paper from URL.")
@@ -144,6 +182,24 @@ class Paper(BaseModel):
         logger.info(
             "Paper object successfully created with metadata and recommendations.")
         return p
+    
+    """
+    
+
+    @classmethod
+    async def async_init_from_pdf(cls, pdf_stream: bytes) -> Optional["Paper"]:
+        """
+        Create a Paper object from a PDF stream.
+        """
+        logger.info("Extracting text from PDF stream...")
+        try:
+            text = await run_in_threadpool(lambda: PDFParser.from_pdf(
+                pdf_stream=pdf_stream).text)
+        except Exception as e:
+            raise PDFParseError(f"Failed to parse PDF: {e}")
+        logger.info("PDF Object initialized.")
+        return cls(doi = await cls.async_get_doi(text), content=text)
+
 
     @classmethod
     async def async_init_from_url(cls, url: str) -> Optional["Paper"]:
@@ -195,23 +251,6 @@ class Paper(BaseModel):
         logger.info("PDF Object initialized.")
         return cls(doi = await cls.async_get_doi(text), content=text)
 
-    @classmethod
-    def from_base64(cls, base64_string: str) -> "Paper":
-        """
-        Create a Paper object from a base64-encoded PDF string.
-        """
-        # TODO Exception handling
-        # Decode the base64 string
-        pdf_bytes = base64.b64decode(base64_string)
-        # Wrap it in a BytesIO object
-        pdf_stream = BytesIO(pdf_bytes)
-        # Extract text from the PDF
-        try:
-            text = PDFParser.from_pdf(pdf_stream=pdf_bytes).text
-        except Exception as e:
-            logger.error(f"Error parsing PDF: {e}")
-            return None
-        return cls(cls.get_doi(text), text)
 
     @staticmethod
     async def async_get_doi(text) -> str:

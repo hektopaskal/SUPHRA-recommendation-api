@@ -1,8 +1,8 @@
 #from hybrid_search.search import find_matching_rec
-from fastapi import APIRouter, HTTPException
+from io import BytesIO
+from fastapi import APIRouter, HTTPException, Form, UploadFile, File
 from api.custom_exceptions import DOIExtractionError, PDFDownloadError, PDFParseError, InvalidPDFError
-from api.schemas import RecommendationSchema, PDFEncodedBase64, PDFURL, ExtractionResponse
-from fastapi.concurrency import run_in_threadpool
+from api.schemas import RecommendationSchema, ExtractionResponse, UrlRequest
 
 from tip_generator.paper_class import Paper
 
@@ -27,9 +27,10 @@ async def match(request: str):
     return(res)
 
 @router.post("/extract/url", response_model=ExtractionResponse)
-async def recommend_url(request: PDFURL):
+async def suggest_url(payload: UrlRequest):
     try:
-        paper = await Paper.async_build_from_url(url=request.url)
+        paper = await Paper.async_init_from_url(url=payload.url)
+        paper = await Paper.build_paper(paper)
         response = await paper.async_to_api_schemas()
         logger.info(f"Paper processed: {paper.doi}")
     except PDFDownloadError as e:
@@ -48,32 +49,34 @@ async def recommend_url(request: PDFURL):
         logger.error(f"Unexpected error processing PDF: {e}")
         raise HTTPException(status_code=500, detail="Unexpected server error")
     return(response)
-    
-@router.post("/dummy/extract/base64", response_model=ExtractionResponse)
-async def recommend(request: PDFEncodedBase64):
-    try:
-        if request.file_base64 == "DEBUG_MODE" :
-            fake_recommendations = [
-                RecommendationSchema(
-                    id=1,
-                    short_desc="Recommendation 1 based on your paper.",
-                    long_desc="Detailed description 1.",
-                ),
-                RecommendationSchema(
-                    id=2,
-                    short_desc="Recommendation 2 based on your paper.",
-                    long_desc="Detailed description 2.",
-                ),
-            ]
-            return ExtractionResponse(recommendations=fake_recommendations)
-        else:
-            # Decode the base64 PDF
-            #pdf_bytes = base64.b64decode(request.file_base64)
-            #pdf_file = io.BytesIO(pdf_bytes)
-            return ExtractionResponse(recommendations=[])
 
+@router.post("/extract/pdf", response_model=ExtractionResponse)
+async def suggest_file(
+    paper_id: str = Form(...),
+    file: UploadFile = File(...),
+):
+    pdf_bytes = await file.read()
+    try:
+        paper = await Paper.async_init_from_pdf(pdf_stream=pdf_bytes)
+        paper = await Paper.build_paper(paper)
+        response = await paper.async_to_api_schemas()
+        logger.info(f"Paper processed: {paper.doi}")
+    except PDFDownloadError as e:
+        logger.warning(f"Error processing PDF: {e}")
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    except PDFParseError as e:
+        logger.error(f"Failed to parse PDF: {e}")
+        raise HTTPException(status_code=422, detail=str(e))
+    except InvalidPDFError as e:
+        logger.error(f"Invalid PDF file: {e}")
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    except DOIExtractionError as e:
+        logger.error(f"Failed to extract DOI: {e}")
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Error processing PDF: {str(e)}")
+        logger.error(f"Unexpected error processing PDF: {e}")
+        raise HTTPException(status_code=500, detail="Unexpected server error")
+    return(response)
     
 @router.post("/cluster/copmute")
 async def compute_clusters():
