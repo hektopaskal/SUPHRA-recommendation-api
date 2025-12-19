@@ -1,12 +1,16 @@
 #from hybrid_search.search import find_matching_rec
 from io import BytesIO
-from fastapi import APIRouter, HTTPException, Form, UploadFile, File
+import uuid
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Form, UploadFile, File
 from api.custom_exceptions import DOIExtractionError, PDFDownloadError, PDFParseError, InvalidPDFError
-from api.schemas import RecommendationSchema, ExtractionResponse, UrlRequest
+from api.paper_services import process_pdf_job
+from api.schemas import JOBS, JobInfo, JobStatusEnum, RecommendationSchema, ExtractionResponse, StartExtractionResponse, UrlRequest
 
 from tip_generator.paper_class import Paper
 
 from loguru import logger
+
+from api.schemas import PDF_EXTRACTION_STEPS
 
 #from hybrid_search.index import index_current_database
 
@@ -50,7 +54,7 @@ async def suggest_url(payload: UrlRequest):
         raise HTTPException(status_code=500, detail="Unexpected server error")
     return(response)
 
-@router.post("/extract/pdf", response_model=ExtractionResponse)
+"""@router.post("/extract/pdf", response_model=ExtractionResponse)
 async def suggest_file(
     paper_id: str = Form(...),
     file: UploadFile = File(...),
@@ -77,6 +81,34 @@ async def suggest_file(
         logger.error(f"Unexpected error processing PDF: {e}")
         raise HTTPException(status_code=500, detail="Unexpected server error")
     return(response)
+
+"""
+
+
+@router.post("/extract/pdf", response_model=StartExtractionResponse)
+async def suggest_file(
+    background_tasks: BackgroundTasks,
+    paper_id: str = Form(...),
+    file: UploadFile = File(...),
+):
+    pdf_bytes = await file.read()
+    job_id = str(uuid.uuid4())
+    JOBS[job_id] = JobInfo(
+        status=JobStatusEnum.pending, 
+        sugId=paper_id,
+        message="Job queued",
+        results=None,
+    )
+    background_tasks.add_task(process_pdf_job, job_id, pdf_bytes)
+    return StartExtractionResponse(jobId=job_id, steps=PDF_EXTRACTION_STEPS, )
+
+@router.get("/extract/status/{job_id}", response_model=JobInfo)
+async def get_extraction_status(job_id: str):
+    job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    logger.info(f"PaperID: {job.sugId}")
+    return job
     
 @router.post("/cluster/copmute")
 async def compute_clusters():

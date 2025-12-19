@@ -1,11 +1,11 @@
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import Dict, List, Optional
 from fastapi import UploadFile, File, Form
+from enum import Enum
 
 class UrlRequest(BaseModel):
     url: str
     
-
 class RecommendationSchema(BaseModel):
     id: Optional[int] = None
     short_desc: Optional[str] = None
@@ -40,7 +40,29 @@ class PaperSchema(BaseModel):
     class Config:
         from_attributes = True
 
+class StartExtractionResponse(BaseModel):
+    jobId: str
+    steps: List[str]
 
 class ExtractionResponse(BaseModel):
     paper: PaperSchema
     recommendations: List[RecommendationSchema]
+
+
+class JobStatusEnum(str, Enum):
+    pending = "pending"
+    running = "running"
+    done = "done"
+    failed = "failed"
+
+class JobInfo(BaseModel):
+    status: JobStatusEnum
+    sugId: Optional[str] = None
+    message: Optional[str] = None
+    steps: List[str] = None
+    current: Optional[int] = 0
+    results: Optional[ExtractionResponse] = None
+
+JOBS: Dict[str, JobInfo] = {}  # In-memory job store
+
+PDF_EXTRACTION_STEPS : List[str] = ['Initialization', 'Fetching Metadata', 'Generate Recommendations', 'Paper processed successfully']
