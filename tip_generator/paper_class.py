@@ -270,17 +270,16 @@ class Paper(BaseModel):
             )
             doi = response.choices[0].message.content
             logger.info(f"DOI: {doi}")
-            if doi == "DOI_not_found":
-                raise DOIExtractionError("DOI not found in the text.")
             return doi
         except Exception as e:
             logger.error(f"Error extracting DOI: {e}")
             raise DOIExtractionError(str(e)) from e
 
     async def async_add_meta_data(self) -> "Paper":
-        if self.doi is None:
-            raise DOIExtractionError("Can't fetch metadata without DOI.")
+        if self.doi == "DOI_not_found" or not self.doi:
+            return self # No DOI found, skip metadata fetching
         url = f"https://api.semanticscholar.org/graph/v1/paper/DOI:{self.doi}"
+        logger.info("Here1?")
         fields = {"fields": ",".join(SEMANTIC_SCHOLAR_FIELDS)}
         headers = {"x-api-key": SEMANTIC_SCHOLAR_API_KEY}
         logger.info(f"Fetching metadata for DOI {self.doi}...")
@@ -292,15 +291,13 @@ class Paper(BaseModel):
                 raise SemanticScholarError(
                     f"Error while fetching meta data from SemanticScholar: {http_err}")
         meta_data = response.json()
-        logger.info(f"Metadata fetched for DOI {self.doi}.")
-
-        self.title = meta_data.get("title")
-        self.pub_year = meta_data.get("year")
-        self.pub_type = ", ".join(meta_data.get("publicationTypes"))
+        self.title = meta_data.get("title") or ""
+        self.pub_year = meta_data.get("year") or None
+        self.pub_type = ", ".join(meta_data.get("publicationTypes") or []) 
         self.field_of_study = ", ".join(meta_data.get("fieldsOfStudy"))
         self.hyperlink = meta_data.get("url")
         self.pub_venue = meta_data.get(
-            "publicationVenue", {}).get("name", "None")
+            "publicationVenue").get("name") if meta_data.get("publicationVenue") else None
         self.citations = meta_data.get("citationCount")
         self.cit_influential = meta_data.get("influentialCitationCount")
 
