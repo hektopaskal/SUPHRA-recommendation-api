@@ -285,7 +285,6 @@ class Paper(BaseModel):
             self.pub_venue = extract_metadata_result["output"][0].get("journal", None)
         else:
             url = f"https://api.semanticscholar.org/graph/v1/paper/DOI:{self.doi}"
-            logger.info("Here1?")
             fields = {"fields": ",".join(SEMANTIC_SCHOLAR_FIELDS)}
             headers = {"x-api-key": SEMANTIC_SCHOLAR_API_KEY}
             logger.info(f"Fetching metadata for DOI {self.doi}...")
