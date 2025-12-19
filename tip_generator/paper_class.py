@@ -18,7 +18,7 @@ from litellm.exceptions import APIError
 
 from tip_generator.pdf_parser_class import PDFParser
 from api.custom_exceptions import DOIExtractionError, PDFDownloadError, PDFFetchForbiddenError, PDFParseError, SemanticScholarError, OpenAIError, InvalidPDFError
-from tip_generator.generate import async_generate_recommendations
+from tip_generator.prompt import async_extract_metadata, async_generate_recommendations
 
 from api.schemas import ExtractionResponse, RecommendationSchema, PaperSchema
 
@@ -277,29 +277,35 @@ class Paper(BaseModel):
 
     async def async_add_meta_data(self) -> "Paper":
         if self.doi == "DOI_not_found" or not self.doi:
-            return self # No DOI found, skip metadata fetching
-        url = f"https://api.semanticscholar.org/graph/v1/paper/DOI:{self.doi}"
-        logger.info("Here1?")
-        fields = {"fields": ",".join(SEMANTIC_SCHOLAR_FIELDS)}
-        headers = {"x-api-key": SEMANTIC_SCHOLAR_API_KEY}
-        logger.info(f"Fetching metadata for DOI {self.doi}...")
-        async with httpx.AsyncClient(follow_redirects=True, timeout=10) as client:
-            try:
-                response = await client.get(url, params=fields, headers=headers)
-                response.raise_for_status()
-            except httpx.HTTPError as http_err:
-                raise SemanticScholarError(
-                    f"Error while fetching meta data from SemanticScholar: {http_err}")
-        meta_data = response.json()
-        self.title = meta_data.get("title") or ""
-        self.pub_year = meta_data.get("year") or None
-        self.pub_type = ", ".join(meta_data.get("publicationTypes") or []) 
-        self.field_of_study = ", ".join(meta_data.get("fieldsOfStudy"))
-        self.hyperlink = meta_data.get("url")
-        self.pub_venue = meta_data.get(
-            "publicationVenue").get("name") if meta_data.get("publicationVenue") else None
-        self.citations = meta_data.get("citationCount")
-        self.cit_influential = meta_data.get("influentialCitationCount")
+            logger.warning("No valid DOI found; trying to extract metadata from content...")
+            # Fallback: Try to extract title from content and search Semantic Scholar
+            extract_metadata_result = await async_extract_metadata(self.content)
+            self.title = extract_metadata_result["output"][0].get("title", "")
+            self.pub_year = extract_metadata_result["output"][0].get("pub_year", None)
+            self.pub_venue = extract_metadata_result["output"][0].get("journal", None)
+        else:
+            url = f"https://api.semanticscholar.org/graph/v1/paper/DOI:{self.doi}"
+            logger.info("Here1?")
+            fields = {"fields": ",".join(SEMANTIC_SCHOLAR_FIELDS)}
+            headers = {"x-api-key": SEMANTIC_SCHOLAR_API_KEY}
+            logger.info(f"Fetching metadata for DOI {self.doi}...")
+            async with httpx.AsyncClient(follow_redirects=True, timeout=10) as client:
+                try:
+                    response = await client.get(url, params=fields, headers=headers)
+                    response.raise_for_status()
+                except httpx.HTTPError as http_err:
+                    raise SemanticScholarError(
+                        f"Error while fetching meta data from SemanticScholar: {http_err}")
+            meta_data = response.json()
+            self.title = meta_data.get("title") or ""
+            self.pub_year = meta_data.get("year") or None
+            self.pub_type = ", ".join(meta_data.get("publicationTypes") or []) 
+            self.field_of_study = ", ".join(meta_data.get("fieldsOfStudy"))
+            self.hyperlink = meta_data.get("url")
+            self.pub_venue = meta_data.get(
+                "publicationVenue").get("name") if meta_data.get("publicationVenue") else None
+            self.citations = meta_data.get("citationCount")
+            self.cit_influential = meta_data.get("influentialCitationCount")
 
         logger.info(f"Metadata added successfully for DOI {self.doi}.")
         return self
