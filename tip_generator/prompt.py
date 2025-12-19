@@ -16,7 +16,7 @@ logger.remove()
 logger.add(sys.stdout, level="INFO")
 
 # format output by calling function
-tools = [
+generator_tools = [
     {
         "type": "function",
         "function": {
@@ -118,6 +118,41 @@ tools = [
     }
 ]
 
+metadata_tools = [
+    {
+        "type": "function",
+        "function": {
+            "name": "extract_metadata",
+            "description": "A function that extracts relevant metadata from the paper text.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "The title of the paper."
+                    },
+                    "authors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "List of author's last names of the paper."
+                    },
+                    "publication_year": {
+                        "type": "integer",
+                        "description": "The year the paper was published."
+                    },
+                    "journal": {
+                        "type": "string",
+                        "description": "The journal where the paper was published."
+                    }
+                },
+                "required": ["title", "authors", "publication_year", "journal"]
+            }
+        }
+    }
+]
+
 
 async def async_generate_recommendations(input_text: str) -> dict:
     
@@ -152,7 +187,7 @@ async def async_generate_recommendations(input_text: str) -> dict:
                 {'role': 'system', 'content': instruction_text},
                 {'role': 'user', 'content': f'Extract recommendations out of this paper: {input_text}'}
             ],
-            tools=tools,
+            tools=generator_tools,
             # Not yet tested in detail (TODO), but th assumption is:
             # set top_p low to get more accurate results and prevent from getting too many (redundant) recommendations and hallucinations
             # keep temperature high to get more creative expressions, but not too high to prevent from deviating too much from the input text
@@ -174,4 +209,40 @@ async def async_generate_recommendations(input_text: str) -> dict:
                         for c in response.choices[0].message.tool_calls]
 
     logger.info(f"{len(output['output'])} recommendations generated successfully.")
+    return output
+
+async def async_extract_metadata(input_text: str) -> dict:
+    
+    modelname = os.getenv("METADATA_EXTRACTION_MODEL")
+
+    if not modelname:
+        raise ValueError("METADATA_EXTRACTION_MODEL is not set.") 
+
+    # completion
+    try:
+        logger.info("Processing input text for metadata extraction...")
+        response = await acompletion(
+            model=modelname,
+            messages=[
+                {'role': 'system', 'content': "You are an expert at extracting metadata from scientific papers. Only give answers when you are sure they are correct. If the information is not present in the text, respond with 'unknown' or 0."},
+                {'role': 'user', 'content': f'Extract metadata out of this paper: {input_text}'}
+            ],
+            tools=metadata_tools,
+            temperature=0.0,
+            top_p=0.1
+        )
+    except KeyError as e:
+        raise KeyError(f"Keyerror: {e}")
+    except APIError as e:
+        raise APIError(f"API error: {e}")
+    except Exception as e:
+        raise Exception(f"Unexpected error: {e}") from e
+
+    # extract completion and create output dictionary
+    output = response.to_dict()
+    # to keep track of used instruction file
+    output["output"] = [json.loads(c.function.arguments)
+                        for c in response.choices[0].message.tool_calls]
+
+    logger.info("Metadata extracted successfully.")
     return output
