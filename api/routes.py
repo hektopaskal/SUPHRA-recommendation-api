@@ -107,7 +107,6 @@ async def get_extraction_status(job_id: str):
     job = JOBS.get(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
-    logger.info(f"PaperID: {job.sugId}")
     return job
     
 @router.post("/cluster/copmute")

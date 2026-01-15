@@ -1,3 +1,4 @@
+import time
 from loguru import logger
 from tip_generator.paper_class import Paper
 from api.schemas import ExtractionResponse, JobStatusEnum, JOBS, JobInfo 
@@ -56,6 +57,10 @@ async def process_pdf_job(job_id: str, pdf_bytes: bytes) -> ExtractionResponse:
         # 5) Done
         JOBS[job_id].results = response       
         set_job_info(job_id, JobStatusEnum.done, "Paper processed successfully.")
+        time.sleep(15)
+        logger.info(f"Job {job_id} completed successfully.")
+        finish_pdf_job(job_id, response)
+        return response
         
 
     except PDFDownloadError as e:

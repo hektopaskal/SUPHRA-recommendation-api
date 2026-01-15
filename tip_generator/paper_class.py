@@ -280,9 +280,12 @@ class Paper(BaseModel):
             logger.warning("No valid DOI found; trying to extract metadata from content...")
             # Fallback: Try to extract title from content and search Semantic Scholar
             extract_metadata_result = await async_extract_metadata(self.content)
-            self.title = extract_metadata_result["output"][0].get("title", "")
-            self.pub_year = extract_metadata_result["output"][0].get("pub_year", None)
-            self.pub_venue = extract_metadata_result["output"][0].get("journal", None)
+            meta = extract_metadata_result.get("output", {}) or {}
+            self.title = meta.get("title", "")
+            #self.author = meta.get("authors", [])
+            self.pub_year = meta.get("publication_year", 0)
+            self.pub_venue = meta.get("publication_venue", "")
+
         else:
             url = f"https://api.semanticscholar.org/graph/v1/paper/DOI:{self.doi}"
             fields = {"fields": ",".join(SEMANTIC_SCHOLAR_FIELDS)}
@@ -321,8 +324,10 @@ class Paper(BaseModel):
             logger.error(f"Generate-Function: {e} - Skipping this file!\n")
             raise OpenAIError(f"Failed to generate recommendations: {e}")
         # Map recommendations from llm response to self.recommendations
-        self.recommendations = [self.Recommendation(
-            **rec["recommendation_set"][0]) for rec in recommendations["output"]]
+        self.recommendations = [
+            self.Recommendation(**rec)
+            for rec in recommendations.get("output", {}).get("recommendation_set", [])
+        ]
         # Return number of generated recommendations, if 'None' process failed
         return len(self.recommendations)
 
