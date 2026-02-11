@@ -157,7 +157,7 @@ async def async_generate_recommendations(input_text: str) -> dict:
             model=modelname,
             messages=[
                 {"role": "system", "content": instruction_text},
-                {"role": "user", "content": f"Extract recommendations out of this paper: {input_text}"},
+                {"role": "user", "content": input_text},
             ],
             # Structured Outputs (JSON Schema)
             response_format={
@@ -165,7 +165,7 @@ async def async_generate_recommendations(input_text: str) -> dict:
                 "json_schema": RECOMMENDATIONS_SCHEMA,
             },
             # With strict schema, keep sampling conservative for faithfulness.
-            temperature=0.2,
+            temperature=0.1,
             top_p=1.0,
         )
     except APIError as e:
@@ -201,7 +201,7 @@ async def async_extract_metadata(input_text: str) -> dict:
                         "If missing: title/journal='unknown', authors=[], publication_year=0."
                     ),
                 },
-                {"role": "user", "content": f"Extract metadata out of this paper: {input_text}"},
+                {"role": "user", "content": input_text},
             ],
             response_format={
                 "type": "json_schema",

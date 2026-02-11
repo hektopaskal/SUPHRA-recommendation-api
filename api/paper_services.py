@@ -57,9 +57,8 @@ async def process_pdf_job(job_id: str, pdf_bytes: bytes) -> ExtractionResponse:
         # 5) Done
         JOBS[job_id].results = response       
         set_job_info(job_id, JobStatusEnum.done, "Paper processed successfully.")
-        time.sleep(15)
         logger.info(f"Job {job_id} completed successfully.")
-        finish_pdf_job(job_id, response)
+        #await finish_pdf_job(job_id, response)
         return response
         
 
@@ -76,8 +75,8 @@ async def process_pdf_job(job_id: str, pdf_bytes: bytes) -> ExtractionResponse:
         set_job_info(job_id, JobStatusEnum.failed, f"Failed to extract DOI: {e}")
         logger.error(f"Failed to extract DOI: {e}")
     except SemanticScholarError as e:
-        set_job_info(job_id, JobStatusEnum.failed, f"Metadata fetch failed: {e}")
-        logger.error(f"Metadata fetch failed: {e}")
+        set_job_info(job_id, JobStatusEnum.running, f"Metadata fetch failed: {e}")
+        logger.warning(f"Metadata fetch failed: {e}")
     except OpenAIError as e:
         set_job_info(job_id, JobStatusEnum.failed, f"Recommendation generation failed: {e}")
         logger.error(f"Recommendation generation failed: {e}")
@@ -87,4 +86,5 @@ async def process_pdf_job(job_id: str, pdf_bytes: bytes) -> ExtractionResponse:
 
 async def finish_pdf_job(job_id: str, response: ExtractionResponse) -> None:
     JOBS[job_id].results = response
+    time.sleep(15.0)
     JOBS.pop(job_id, None)
